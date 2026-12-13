@@ -39,6 +39,44 @@ test('plain and encoded mission names and URLs resolve through one filtered GET'
   }
 });
 
+test('mission URLs decode ~u as a literal underscore only in the slug', async () => {
+  const name = 'Example: g(U_{i:N}, V_i)';
+  const url = 'https://prove2.me/missions/Example%3A_g(U~u%7Bi%3AN%7D%2C_V~ui)';
+  for (const [input, expected] of [[url, name], [encodeURIComponent(url), name], ['Plain ~u title', 'Plain ~u title']]) {
+    const client = clientFor(async request => {
+      assert.equal(request.searchParams.get('name'), expected);
+      return response({ missions: [{ ...mission, name: expected }], total: 1 });
+    });
+    assert.equal((await findTarget(client, input)).root, 'root');
+  }
+});
+
+test('a single mission goal supplies the root for name, partial name and ID lookups', async () => {
+  const paper = { id: mission.id, name: mission.name, goals: [{ theorem_id: 'goal', status: 'Open' }] };
+  const client = clientFor(async url => {
+    if (url.pathname === '/api/v1/missions') return response({ missions: [paper], total: 1 });
+    assert.equal(url.pathname, `/api/v1/missions/${paper.id}`);
+    return response(paper);
+  });
+  for (const query of [paper.name, 'Example', paper.id]) {
+    const target = await findTarget(client, query, { kind: 'mission' });
+    assert.equal(target.root, 'goal');
+    assert.equal(target.kind, 'mission');
+    assert.equal(target.id, paper.id);
+  }
+});
+
+test('mission resolution preserves explicit roots and never guesses among multiple goals', async () => {
+  const goals = [{ theorem_id: 'first' }, { theorem_id: 'second' }];
+  const paper = { ...mission, goals };
+  const client = clientFor(async () => response({ missions: [paper], total: 1 }));
+  assert.equal((await findTarget(client, paper.name)).root, 'root');
+  paper.main_theorem = null;
+  await assert.rejects(findTarget(client, paper.name), /multiple.*goals/i);
+  paper.goals = [];
+  await assert.rejects(findTarget(client, paper.name), /no linked theorem/);
+});
+
 test('mission URL and encoded name scope milestone discovery to the resolved ID', async () => {
   for (const input of ['https://prove2.me/missions/' + encodeURIComponent(slug), encodeURIComponent(mission.name)]) {
     const paths = [];

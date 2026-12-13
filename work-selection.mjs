@@ -448,8 +448,8 @@ function missionSelector(value) {
   const url = new URL(/^https?:\/\//i.test(text) ? text : decoded);
   const match = url.pathname.match(/^\/missions\/([^/]+)\/?$/);
   if (url.origin !== 'https://prove2.me' || !match) throw new Error('Expected a https://prove2.me/missions/<name> URL');
-  // Decode after replacing slug separators so an encoded literal underscore survives.
-  return { name: decode(match[1].replaceAll('_', ' ')).trim(), url: true };
+  // Slugs use _ for spaces and ~u for literal underscores. Decode %5F last.
+  return { name: decode(match[1].replaceAll('_', ' ').replaceAll('~u', '_')).trim(), url: true };
 }
 
 export async function findTarget(client, query, { kind = 'auto', mission: filter, 'mission-id': missionId } = {}) {
@@ -502,14 +502,8 @@ export async function findTarget(client, query, { kind = 'auto', mission: filter
   const candidates = kind === 'milestone' ? [] : missions.map(m => ({ kind: 'mission', name: m.name, id: m.id, root: m.main_theorem?.theorem_id, mission: m }));
   // An explicit mission name/ID is enough to resolve the target. Avoid one
   // milestone request per catalog mission just to rediscover that exact match.
-  const exactMissions = candidates.filter(c => normalize(c.name) === normalize(query) || c.id === query);
-  if (exactMissions.length) {
-    const target = uniqueMatch(exactMissions, query);
-    if (!target.root) throw new Error(`"${target.name}" has no linked theorem. There is no open-leaf tree to fetch yet.`);
-    client.report?.(`Matched mission: ${target.name}; skipping milestone search`);
-    return target;
-  }
-  if (kind !== 'mission') {
+  const exactMission = candidates.some(c => normalize(c.name) === normalize(query) || c.id === query);
+  if (!exactMission && kind !== 'mission') {
     for (const [index, mission] of missions.entries()) {
       client.report?.(`Searching milestones ${index + 1}/${missions.length}: ${mission.name}`);
       const milestones = await client.pages(`missions/${enc(mission.id)}/milestones`, 'milestones');
@@ -517,7 +511,14 @@ export async function findTarget(client, query, { kind = 'auto', mission: filter
     }
   }
   const target = uniqueMatch(candidates, query);
+  // Newer missions list goals instead of a main_theorem. The runner needs one root.
+  if (target.kind === 'mission' && !target.root && Array.isArray(target.mission.goals)) {
+    const { goals } = target.mission;
+    if (goals.length > 1) throw new Error(`"${target.name}" has multiple goals. Select a linked milestone to run one theorem tree.`);
+    target.root = goals[0]?.theorem_id;
+  }
   if (!target.root) throw new Error(`"${target.name}" has no linked theorem. There is no open-leaf tree to fetch yet.`);
+  if (exactMission) client.report?.(`Matched mission: ${target.name}; skipping milestone search`);
   return target;
 }
 
