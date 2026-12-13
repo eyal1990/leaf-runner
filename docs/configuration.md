@@ -63,6 +63,10 @@ keys, invalid shapes, and invalid profiles fail before credential/API work.
 ## Model schedules and escalation
 
 The project proof profile `astra-6.2-max` selects `gpt-6.2-astra` with Max reasoning.
+To use GPT-6.3 Astra, select it in the proof or rescue model picker or set a
+profile such as `astra-6.3-persistent`. Its effort suffixes are `low`, `medium`,
+`high`, `xhigh`, `max`, `ultra`, and `persistent`.
+
 GPT-6.2 Astra and GPT-6.2 Sol, released November 17, 2026, are available in the
 model picker alongside earlier versions. Astra 6.2 is the default for demanding
 mathematical work; Max gives it more time to reason about each proof. See

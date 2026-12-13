@@ -23,6 +23,30 @@ test('GPT-6.2 profiles reach Codex with their configured reasoning effort', () =
   }
 });
 
+test('GPT-6.3 Astra supports all seven efforts in aliases and raw model profiles', () => {
+  for (const reasoningEffort of ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent']) {
+    for (const profile of [`astra-6.3-${reasoningEffort}`, `gpt-6.3-astra-${reasoningEffort}`]) {
+      assert.deepEqual(attemptModel(1, { attemptModels: [profile] }), {
+        model: 'gpt-6.3-astra', reasoningEffort, modelProfile: profile,
+      });
+    }
+  }
+  for (const profile of ['astra-6.2-persistent', 'gpt-6.2-astra-persistent', 'sol-6.2-persistent']) {
+    assert.throws(() => modelProfile(profile), /Invalid reasoning effort/);
+  }
+});
+
+test('escalation can upgrade to Astra 6.3 Persistent and cannot downgrade it', () => {
+  for (const other of ['astra-6.2-ultra', 'astra-6.3-ultra']) {
+    const persistent = 'astra-6.3-persistent';
+    for (const [base, rescue] of [[other, persistent], [persistent, other]]) {
+      const selected = attemptModel(3, { attemptModels: [base], incompleteEscalation: { model: rescue } }, stalled());
+      assert.equal(selected.modelProfile, persistent);
+      assert.equal(selected.escalation.automatic, rescue === persistent);
+    }
+  }
+});
+
 test('escalation recognizes GPT-6.2 versions and preserves stronger configured models', () => {
   const state = stalled();
   for (const profile of ['astra-6.2-high', 'astra-6.2-max', 'sol-6.2-high']) {

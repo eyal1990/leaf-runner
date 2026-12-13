@@ -1,22 +1,24 @@
 // Codex model profiles. Keep versions and supported efforts together so every
 // consumer uses the same controls and serialization.
-// https://learn.chatgpt.com/docs/models (verified 2026-11-19)
+const standardEfforts = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
 export const MODEL_CATALOG = {
   luna: { label: 'Luna', versions: ['6'], efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
-  terra: { label: 'Terra', versions: ['6.1'], efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] },
-  sol: { label: 'Sol', versions: ['6.2', '6.1', '6'], efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] },
-  astra: { label: 'Astra', versions: ['6.2', '6'], efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] },
+  terra: { label: 'Terra', versions: ['6.1'], efforts: standardEfforts },
+  sol: { label: 'Sol', versions: ['6.2', '6.1', '6'], efforts: standardEfforts },
+  astra: { label: 'Astra', versions: ['6.3', '6.2', '6'], efforts: standardEfforts,
+    effortsByVersion: { '6.3': [...standardEfforts, 'persistent'] } },
 };
-const labels = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max', ultra: 'Ultra' };
+const effortsFor = (model, version) => model?.effortsByVersion?.[version] ?? model?.efforts;
+const labels = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max', ultra: 'Ultra', persistent: 'Persistent' };
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const modelName = (family, version) => `GPT-${version} ${MODEL_CATALOG[family].label}`;
-const modelChoices = [['astra', '6.2'], ['sol', '6.2'], ['sol', '6.1'], ['astra', '6'], ['terra', '6.1'], ['sol', '6'], ['luna', '6']];
+const modelChoices = [['astra', '6.3'], ['astra', '6.2'], ['sol', '6.2'], ['sol', '6.1'], ['astra', '6'], ['terra', '6.1'], ['sol', '6'], ['luna', '6']];
 const chevron = '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m5 6 3 3 3-3" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-function effortControl(id, model, effort) {
-  const index = Math.max(0, model?.efforts.indexOf(effort) ?? 0), efforts = model?.efforts ?? ['high'];
+function effortControl(id, supportedEfforts, effort) {
+  const efforts = supportedEfforts ?? ['high'], index = Math.max(0, efforts.indexOf(effort));
   return `<div class="effort-range effort-steps-${efforts.length} effort-level-${index}">
-    <input id="${escape(id)}-effort" data-effort-slider type="range" min="0" max="${efforts.length - 1}" step="1" value="${index}" aria-label="Reasoning effort" aria-valuetext="${escape(labels[effort] ?? 'Choose a model')}" ${model ? '' : 'disabled'}>
+    <input id="${escape(id)}-effort" data-effort-slider type="range" min="0" max="${efforts.length - 1}" step="1" value="${index}" aria-label="Reasoning effort" aria-valuetext="${escape(labels[effort] ?? 'Choose a model')}" ${supportedEfforts ? '' : 'disabled'}>
     <div class="effort-ticks" aria-hidden="true">${efforts.map(() => '<span></span>').join('')}</div>
   </div>`;
 }
@@ -32,7 +34,8 @@ export function renderModelPicker(id, profile, legend = 'Proof model') {
   const value = parseModelProfile(profile), model = MODEL_CATALOG[value?.family];
   // A configured version may be newer than the menu catalog. Keep it selected
   // and editable instead of clearing the model and disabling its effort.
-  const supported = !!model && model.efforts.includes(value.effort);
+  const efforts = effortsFor(model, value?.version);
+  const supported = efforts?.includes(value.effort);
   const choices = supported && !model.versions.includes(value.version)
     ? [[value.family, value.version], ...modelChoices] : modelChoices;
   const name = supported ? modelName(value.family, value.version) : 'Choose model';
@@ -46,7 +49,7 @@ export function renderModelPicker(id, profile, legend = 'Proof model') {
     <div id="${escape(id)}-options" class="model-options" popover="auto" aria-label="Model and reasoning effort">
       <div class="model-effort-heading" data-effort-label>${escape(effort)}</div>
       <button type="button" class="model-name-button" data-picker-open popovertarget="${escape(id)}-models"><span data-model-name>${escape(name)}</span>${chevron}</button>
-      <div data-effort-control>${effortControl(id, supported ? model : null, value?.effort)}</div>
+      <div data-effort-control>${effortControl(id, supported ? efforts : null, value?.effort)}</div>
       <div id="${escape(id)}-models" class="model-menu" popover="auto" role="menu" aria-label="Select model">
         <p class="model-menu-title">Select model</p>
         ${choices.map(([family, version]) => `<button type="button" role="menuitemradio" aria-checked="${supported && family === value.family && version === value.version}" data-model-choice="${family}" data-version="${version}"><span>${modelName(family, version)}</span><span class="model-check" aria-hidden="true">✓</span></button>`).join('')}
@@ -61,7 +64,8 @@ export function syncModelPicker(event) {
   if (event.type === 'click' && opener) {
     const popup = picker.querySelector(`#${opener.getAttribute('popovertarget')}`), rect = opener.getBoundingClientRect();
     popup.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 262))}px`;
-    popup.style.top = `${Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - (popup.classList.contains('model-menu') ? 220 : 110)))}px`;
+    const space = popup.classList.contains('model-menu') ? 51 + 28 * popup.querySelectorAll('[data-model-choice]').length : 110;
+    popup.style.top = `${Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - space))}px`;
     return;
   }
   const choice = event.target.closest('[data-model-choice]');
@@ -77,12 +81,12 @@ export function syncModelPicker(event) {
   if (choice) {
     family.value = choice.dataset.modelChoice;
     version.value = choice.dataset.version;
-    const model = MODEL_CATALOG[family.value];
-    if (!model.efforts.includes(effort.value)) effort.value = 'high';
-    picker.querySelector('[data-effort-control]').innerHTML = effortControl(picker.id, model, effort.value);
+    const efforts = effortsFor(MODEL_CATALOG[family.value], version.value);
+    if (!efforts.includes(effort.value)) effort.value = 'high';
+    picker.querySelector('[data-effort-control]').innerHTML = effortControl(picker.id, efforts, effort.value);
     for (const item of picker.querySelectorAll('[data-model-choice]')) item.setAttribute('aria-checked', String(item === choice));
   } else {
-    effort.value = MODEL_CATALOG[family.value].efforts[Number(slider.value)];
+    effort.value = effortsFor(MODEL_CATALOG[family.value], version.value)[Number(slider.value)];
     slider.setAttribute('aria-valuetext', labels[effort.value]);
     slider.parentElement.className = `effort-range effort-steps-${Number(slider.max) + 1} effort-level-${slider.value}`;
   }
@@ -104,6 +108,6 @@ export function readModelPicker(picker) {
   const effort = picker.querySelector('[data-model-effort]').value;
   const model = MODEL_CATALOG[family];
   const configured = picker.dataset?.configuredModel === `${family}-${version}`;
-  if (!model || (!model.versions.includes(version) && !configured) || !model.efforts.includes(effort)) throw new Error('Choose a model, version, and supported reasoning effort.');
+  if (!model || (!model.versions.includes(version) && !configured) || !effortsFor(model, version).includes(effort)) throw new Error('Choose a model, version, and supported reasoning effort.');
   return `${family}-${version}-${effort}`;
 }

@@ -24,6 +24,20 @@ test('model picker serializes supported choices, preserves versions, and exclude
   assert.doesNotMatch(renderModelPicker('test', 'luna-6-high'), /value="ultra"/);
 });
 
+test('GPT-6.3 Astra offers seven effort levels and reserves Persistent for this version', () => {
+  assert.match(renderModelPicker('test', 'luna-6-high'), /data-model-choice="astra" data-version="6\.3"/);
+  const levels = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'];
+  for (const [index, effort] of levels.entries()) {
+    const profile = readModelPicker(picker('astra', '6.3', effort));
+    assert.equal(profile, `astra-6.3-${effort}`);
+    assert.match(renderModelPicker('test', profile), new RegExp(`effort-steps-7 effort-level-${index}`));
+  }
+  assert.match(renderModelPicker('test', 'gpt-6.3-astra-persistent'), /GPT-6\.3 Astra, Persistent/);
+  for (const [family, version] of [['astra', '6.2'], ['astra', '6'], ['sol', '6.2']]) {
+    assert.throws(() => readModelPicker(picker(family, version, 'persistent')), /supported/);
+  }
+});
+
 test('the configured model and effort stay selected when its version is absent from the menu catalog', () => {
   for (const profile of ['luna-6.1-high', 'gpt-6.1-luna-high']) {
     const html = renderModelPicker('current', profile);

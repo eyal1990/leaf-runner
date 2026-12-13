@@ -2,7 +2,8 @@ import defaults from './runner-config.json' with { type: 'json' };
 import { digest, json } from './runner-state.mjs';
 
 export const DEFAULT_ATTEMPT_MODEL = 'luna-6-high';
-const efforts = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
+const efforts = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'];
+const tiers = ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6.1-sol', 'gpt-6.2-sol', 'gpt-6-astra', 'gpt-6.2-astra', 'gpt-6.3-astra'];
 
 // Friendly profiles encode both the real Codex model ID and reasoning effort.
 // Raw model IDs remain usable, including through the existing --model flag.
@@ -11,12 +12,14 @@ export function modelProfile(value) {
     throw new Error('Model profile must be a nonempty model name without whitespace');
   }
   const alias = value.match(/^(luna|sol|astra|terra)-(\d+(?:\.\d+)*?)-([a-z]+)$/);
-  if (alias) {
-    if (!efforts.includes(alias[3])) throw new Error(`Invalid reasoning effort in model profile: ${value}`);
-    return { model: `gpt-${alias[2]}-${alias[1]}`, reasoningEffort: alias[3], modelProfile: value };
-  }
   const suffix = value.match(new RegExp(`^(.+)-(${efforts.join('|')})$`));
-  return { model: suffix?.[1] ?? value, reasoningEffort: suffix?.[2] ?? 'high', modelProfile: value };
+  const model = alias ? `gpt-${alias[2]}-${alias[1]}` : suffix?.[1] ?? value;
+  const reasoningEffort = alias?.[3] ?? suffix?.[2] ?? 'high';
+  if (!efforts.includes(reasoningEffort) ||
+      (reasoningEffort === 'persistent' && tiers.includes(model) && model !== 'gpt-6.3-astra')) {
+    throw new Error(`Invalid reasoning effort in model profile: ${value}`);
+  }
+  return { model, reasoningEffort, modelProfile: value };
 }
 
 export function validateAttemptModels(value) {
@@ -197,7 +200,6 @@ export function incompleteEscalation(state = {}, options = {}) {
 function strongerProfile(base, elevated) {
   if (base.model === elevated.model) return efforts.indexOf(base.reasoningEffort) >= efforts.indexOf(elevated.reasoningEffort) ? base : elevated;
   // Preserve custom/future profiles and higher configured model families.
-  const tiers = ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6.1-sol', 'gpt-6.2-sol', 'gpt-6-astra', 'gpt-6.2-astra'];
   const current = tiers.indexOf(base.model), next = tiers.indexOf(elevated.model);
   return current >= 0 && (next < 0 || next > current) ? elevated : base;
 }

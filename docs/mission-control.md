@@ -209,12 +209,13 @@ checkout.
 | **Rescue model** | Model and effort for an eligible automatic rescue. Explicit proof model overrides and higher configured profiles remain authoritative. |
 | **Rescue attempt limit** | Blank means unlimited until recorded progress, a positive integer caps automatic rescues per stall episode, and `0` disables escalation. |
 
-The model menu lists **GPT-6.1 Sol**, **GPT-6 Astra**, **GPT-6.1 Terra**,
-**GPT-6 Sol**, and **GPT-6 Luna**. The effort slider offers **Low**, **Medium**,
-**High**, **Extra high**, and **Max**; all listed families except Luna also offer
-**Ultra**. These are the choices implemented by this version's picker; account
-access is still required. A recognized configured version beyond that menu is
-retained so it can be edited without silently changing its version.
+The proof and rescue menus offer Astra (6.3, 6.2, 6), Sol (6.2, 6.1, 6),
+Terra (6.1), and Luna (6). Every model supports **Low**, **Medium**, **High**,
+**Extra high**, and **Max**. All except Luna also offer **Ultra**.
+**GPT-6.3 Astra** adds **Persistent** for long-running tasks. Switching to a
+model that lacks the selected effort resets the slider to **High**.
+You need account access to the selected model. The picker retains a configured
+version outside the menu when it recognizes the family and effort.
 
 Rescue uses saved attempt history across restarts. All Sol proof calls and
 explicitly configured Sol research share one invocation permit, even if Codex
